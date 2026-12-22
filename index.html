@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ur">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101a35">
+<title>ALI HASSAN — BIKE RUSH</title>
+<style>
+:root{--navy:#101a35;--gold:#ffd34e;--orange:#ff8d28}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101a35;font-family:system-ui,"Noto Sans Arabic",Arial,sans-serif;touch-action:none}
+canvas{display:block;width:100vw;height:100dvh}
+#hud{position:fixed;inset:10px 10px auto;display:flex;justify-content:space-between;align-items:flex-start;gap:7px;pointer-events:none;color:#fff}
+.stat{background:#101a35dc;border:1px solid #ffffff35;border-radius:14px;padding:7px 11px;box-shadow:0 4px 14px #09112655;font-size:13px;font-weight:800;text-shadow:0 1px 3px #000}
+#brand{font-size:clamp(11px,2.8vw,16px);letter-spacing:.4px}
+#controls{position:fixed;left:0;right:0;bottom:13px;padding:0 14px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+.group{display:flex;gap:9px;pointer-events:auto}
+.ctrl{width:clamp(57px,15vw,74px);height:clamp(57px,15vw,74px);border:2px solid #ffffffa8;border-radius:21px;background:#101a35d9;color:white;font-size:25px;font-weight:900;box-shadow:0 5px 0 #080f20;touch-action:none}
+.ctrl:active,.ctrl.down{transform:translateY(4px);box-shadow:0 1px 0 #080f20;background:#ff9b2f}
+#topActions{position:fixed;top:58px;right:10px;display:flex;gap:7px}
+.mini{border:1px solid #ffffff55;background:#101a35c9;color:white;border-radius:11px;padding:7px 10px;font-weight:700}
+#screen{position:fixed;inset:0;background:linear-gradient(#09152c9c,#09152ce8);display:flex;align-items:center;justify-content:center;padding:16px}
+.card{width:min(460px,100%);max-height:92dvh;overflow:auto;text-align:center;color:white;padding:22px 20px;border:1px solid #ffffff38;border-radius:25px;background:linear-gradient(155deg,#243b69,#111a34 72%);box-shadow:0 20px 70px #0009}
+.logo{font-size:clamp(26px,7vw,39px);font-weight:1000;line-height:1.03;letter-spacing:.4px;color:var(--gold);text-shadow:0 4px 0 #9a551a,0 7px 18px #0008}
+.sub{font-size:13px;color:#d8e7ff;line-height:1.6;margin:13px 0}
+.primary{border:0;border-radius:15px;padding:13px 25px;background:linear-gradient(100deg,#ff8b27,#ffdb55);color:#1b2540;font-size:18px;font-weight:1000;box-shadow:0 5px 0 #a9551b}
+.secondary{border:1px solid #ffffff50;border-radius:13px;padding:10px 15px;background:#ffffff13;color:#fff;font-weight:800}
+.row{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:12px}
+.tip{font-size:11px;color:#b9c9e7;margin-top:13px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+ <div class="stat" id="brand">🏁 ALI HASSAN · BIKE RUSH</div>
+ <div class="stat">⭐ <span id="score">0</span> &nbsp; 🪙 <span id="coins">0</span></div>
+ <div class="stat">LEVEL <span id="level">1</span></div>
+</div>
+<div id="topActions"><button class="mini" id="pause">Ⅱ</button><button class="mini" id="sound">🔊</button></div>
+<div id="controls">
+ <div class="group"><button class="ctrl" id="back">◀</button><button class="ctrl" id="go">▶</button></div>
+ <div class="group"><button class="ctrl" id="tiltL">↶</button><button class="ctrl" id="tiltR">↷</button><button class="ctrl" id="boost">⚡</button></div>
+</div>
+<div id="screen">
+ <div class="card">
+  <div class="logo">ALI HASSAN<br>BIKE RUSH</div>
+  <div style="font-size:42px;margin:10px">🏍️💨</div>
+  <p class="sub">نئے ٹریک پر ریس لگائیں، سکے جمع کریں، ریمپ سے جمپ کریں اور اسٹنٹ کے پوائنٹس حاصل کریں!</p>
+  <button class="primary" id="play">گیم شروع کریں ▶</button>
+  <div class="row"><button class="secondary" id="how">کھیلنے کا طریقہ</button><button class="secondary" id="resetBest">ریکارڈ ری سیٹ</button></div>
+  <p class="tip">بہترین اسکور: <b id="best">0</b> · موبائل اور کمپیوٹر کے لیے</p>
+ </div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('c'),g=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let W=innerWidth,H=innerHeight,D=1;
+function resize(){W=innerWidth;H=innerHeight;D=Math.min(devicePixelRatio||1,2);canvas.width=W*D;canvas.height=H*D;g.setTransform(D,0,0,D,0,0)}
+addEventListener('resize',resize);resize();
+let state='menu',world=0,speed=0,score=0,coins=0,level=1,best=Number(localStorage.getItem('ahr_best')||0),sound=true,last=0,shake=0;
+$('best').textContent=best;
+const input={back:false,go:false,tiltL:false,tiltR:false,boost:false};
+const bike={x:Math.max(105,W*.24),y:0,vy:0,a:0,va:0,ground:true,wheel:0};
+let objects=[],dust=[],toast='',toastT=0,airScore=0,airFrames=0;
+const rand=(n)=>{let x=Math.sin(n*127.1+level*31.7)*43758.5453;return x-Math.floor(x)};
+function floorY(wx){return H*.735+Math.sin(wx*.0031)*15+Math.sin(wx*.008)*7}
+function makeObjects(){
+ objects=[];
+ for(let i=500;i<14000;i+=125){
+  let r=rand(i);
+  if(r<.50)objects.push({type:'coin',x:i,y:floorY(i)-65-rand(i+3)*28,got:false});
+  else if(r<.64)objects.push({type:'ramp',x:i,y:floorY(i),used:false});
+  else if(r<.76)objects.push({type:'crate',x:i,y:floorY(i),hit:false});
+  else if(r<.85)objects.push({type:'star',x:i,y:floorY(i)-100,got:false});
+ }
+}
+makeObjects();
+function say(t){toast=t;toastT=1.5}
+function roundRect(x,y,w,h,r,color){g.fillStyle=color;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function background(){
+ let sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#51baf8');sky.addColorStop(.65,'#b8edff');sky.addColorStop(1,'#fff0c6');g.fillStyle=sky;g.fillRect(0,0,W,H);
+ g.fillStyle='#fff3b0';g.beginPath();g.arc(W*.82,H*.18,34,0,7);g.fill();
+ for(let i=0;i<6;i++){let x=((i*180-world*.10)%(W+180)+W+180)%(W+180)-60,y=55+(i%3)*43;g.fillStyle='#ffffffb8';g.beginPath();g.arc(x,y,18,0,7);g.arc(x+21,y-8,25,0,7);g.arc(x+47,y,17,0,7);g.fill()}
+ for(let layer=0;layer<2;layer++){g.fillStyle=layer?'#83cb8d':'#a4df9b';g.beginPath();g.moveTo(0,H);for(let x=0;x<=W+15;x+=15){let y=H*(.59+layer*.075)+Math.sin((x+world*(.13+layer*.09))*.004+layer)*24;g.lineTo(x,y)}g.lineTo(W,H);g.fill()}
+ for(let i=0;i<12;i++){let x=((i*95-world*.23)%(W+100)+W+100)%(W+100)-40;let h=35+rand(i+20)*65;g.fillStyle='#5a91a0aa';g.fillRect(x,H*.61-h,48,h);g.fillStyle='#d7f3db88';for(let wy=H*.61-h+9;wy<H*.61-5;wy+=14)for(let wx=x+8;wx<x+42;wx+=15)g.fillRect(wx,wy,5,6)}
+}
+function track(){
+ g.beginPath();g.moveTo(0,H);for(let x=0;x<=W+10;x+=7)g.lineTo(x,floorY(x+world));g.lineTo(W,H);g.closePath();g.fillStyle='#4b9b49';g.fill();
+ g.beginPath();for(let x=0;x<=W+10;x+=7){let y=floorY(x+world);x===0?g.moveTo(x,y):g.lineTo(x,y)}g.strokeStyle='#225b39';g.lineWidth=7;g.stroke();
+ g.beginPath();for(let x=0;x<=W+10;x+=7){let y=floorY(x+world);x===0?g.moveTo(x,y-5):g.lineTo(x,y-5)}g.strokeStyle='#c2ef78';g.lineWidth=4;g.stroke();
+ for(let x=0;x<W;x+=75){let y=floorY(x+world);g.fillStyle='#e6d39b';g.fillRect(x,y+15,28,4)}
+}
+function drawObjects(){
+ for(let o of objects){let x=o.x-world+bike.x;if(x<-45||x>W+45)continue;
+  if(o.type==='coin'&&!o.got){g.fillStyle='#ffcc27';g.strokeStyle='#f28a18';g.lineWidth=3;g.beginPath();g.arc(x,o.y,10,0,7);g.fill();g.stroke();g.fillStyle='#fff5ad';g.font='bold 12px Arial';g.textAlign='center';g.fillText('$',x,o.y+4)}
+  if(o.type==='star'&&!o.got){g.fillStyle='#fff06a';g.font='27px Arial';g.textAlign='center';g.fillText('★',x,o.y)}
+  if(o.type==='ramp'){g.fillStyle='#b85e25';g.beginPath();g.moveTo(x-25,o.y);g.lineTo(x+28,o.y-37);g.lineTo(x+28,o.y);g.closePath();g.fill();g.strokeStyle='#ffcc65';g.lineWidth=4;g.stroke()}
+  if(o.type==='crate'&&!o.hit){roundRect(x-15,o.y-29,30,29,5,'#a95c2d');g.strokeStyle='#f3b56a';g.lineWidth=3;g.strokeRect(x-11,o.y-25,22,21);g.beginPath();g.moveTo(x-10,o.y-24);g.lineTo(x+10,o.y-5);g.moveTo(x+10,o.y-24);g.lineTo(x-10,o.y-5);g.stroke()}
+ }
+}
+function bikeDraw(){
+ g.save();g.translate(bike.x,bike.y);g.rotate(bike.a);
+ g.fillStyle='#14344a33';g.beginPath();g.ellipse(0,15,43,7,0,0,7);g.fill();
+ for(let x of [-27,27]){g.beginPath();g.arc(x,0,13,0,7);g.fillStyle='#17243a';g.fill();g.strokeStyle='#dce8ef';g.lineWidth=3;g.stroke();g.beginPath();g.arc(x,0,4,0,7);g.fillStyle='#ffcf45';g.fill()}
+ g.lineCap='round';g.lineJoin='round';g.lineWidth=6;g.strokeStyle='#ff8125';g.beginPath();g.moveTo(-27,-2);g.lineTo(-8,-20);g.lineTo(15,-2);g.lineTo(-27,-2);g.moveTo(-8,-20);g.lineTo(27,-2);g.stroke();
+ g.strokeStyle='#263653';g.lineWidth=5;g.beginPath();g.moveTo(-8,-20);g.lineTo(-16,-30);g.moveTo(18,-5);g.lineTo(27,-26);g.lineTo(39,-26);g.stroke();
+ g.strokeStyle='#172b50';g.lineWidth=8;g.beginPath();g.moveTo(-6,-23);g.lineTo(4,-40);g.lineTo(19,-28);g.stroke();
+ g.fillStyle='#f5bd8b';g.beginPath();g.arc(2,-48,9,0,7);g.fill();g.fillStyle='#ffcf36';g.beginPath();g.arc(2,-51,10,Math.PI,Math.PI*2);g.fill();g.fillRect(-8,-51,20,4);
+ g.restore();
+}
+function particlesDraw(){for(let p of dust){g.globalAlpha=Math.max(0,p.life);g.fillStyle=p.color;g.beginPath();g.arc(p.x,p.y,p.r,0,7);g.fill()}g.globalAlpha=1}
+function draw(){
+ g.save();if(shake>0){g.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake)}background();drawObjects();track();bikeDraw();particlesDraw();g.restore();
+ if(toastT>0){g.globalAlpha=Math.min(1,toastT*2);roundRect(W/2-105,H*.25,210,42,14,'#111d39dd');g.fillStyle='#fff';g.font='bold 17px system-ui';g.textAlign='center';g.fillText(toast,W/2,H*.25+27);g.globalAlpha=1}
+}
+function burst(x,y,color){for(let i=0;i<9;i++)dust.push({x,y,vx:(Math.random()-.5)*4,vy:-Math.random()*3,life:.6+Math.random()*.3,r:2+Math.random()*3,color})}
+function update(dt){
+ if(state!=='play')return;
+ const factor=dt*60,ground=floorY(world+bike.x);
+ let accel=input.go ? .19 : .035;if(input.back)accel=-.24;
+ if(input.boost&&speed>1)accel+=.20;
+ speed=Math.max(0,Math.min(input.boost?11:8.2,speed+accel*factor));if(!input.go&&!input.back)speed*=Math.pow(.994,factor);
+ world+=speed*factor;bike.wheel+=speed*.12*factor;
+ let ramp=objects.find(o=>o.type==='ramp'&&!o.used&&Math.abs(o.x-world)<28);
+ if(ramp&&bike.ground&&speed>2){ramp.used=true;bike.vy=-10.5-speed*.18;bike.ground=false;airFrames=0;say('زبردست جمپ!');burst(bike.x,ground,'#ffe18a')}
+ if(input.boost&&speed>1&&Math.random()<.35)burst(bike.x-28,bike.y+3,'#ffb13b');
+ bike.vy+=.48*factor;bike.y+=bike.vy*factor;
+ if(!bike.ground){airFrames+=factor;if(input.tiltL)bike.va-=.004*factor;if(input.tiltR)bike.va+=.004*factor;bike.va*=.985;bike.a+=bike.va*factor}
+ if(bike.y>=ground-14){bike.y=ground-14; if(!bike.ground){if(Math.abs(bike.a)>1.55){crash();return}if(airFrames>18){let bonus=Math.floor(airFrames*2+Math.abs(bike.a)*15);score+=bonus;say('اسٹنٹ +'+bonus);burst(bike.x,bike.y,'#fff06a')} }bike.vy=0;bike.ground=true;bike.a*=.55;bike.va=0}
+ for(let o of objects){let sx=o.x-world+bike.x;
+  if((o.type==='coin'||o.type==='star')&&!o.got&&Math.abs(sx-bike.x)<25&&Math.abs(o.y-(bike.y-25))<55){o.got=true;if(o.type==='coin'){coins++;score+=20}else{score+=100;say('بونس اسٹار +100')}burst(bike.x,bike.y-25,'#ffdf48')}
+  if(o.type==='crate'&&!o.hit&&Math.abs(sx-bike.x)<27&&bike.ground){o.hit=true;speed*=.42;shake=7;say('رکاوٹ! رفتار کم');}
+ }
+ if(world>12000){world=0;level++;$('level').textContent=level;objects.forEach(o=>{o.x+=12000;o.used=false;o.hit=false;o.got=false});say('نیا لیول!')}
+ score+=Math.floor(speed*.04*factor);$('score').textContent=score;$('coins').textContent=coins;
+ dust.forEach(p=>{p.x+=p.vx*factor;p.y+=p.vy*factor;p.vy+=.12*factor;p.life-=dt});dust=dust.filter(p=>p.life>0);
+ toastT-=dt;shake=Math.max(0,shake-20*dt);
+ if(bike.y>H+70)crash();
+}
+function crash(){state='over';best=Math.max(best,score);localStorage.setItem('ahr_best',best);$('best').textContent=best;$('screen').classList.remove('hidden');$('screen').querySelector('.logo').innerHTML='اوہ!<br>دوبارہ کوشش کریں';$('screen').querySelector('.sub').innerHTML=`آپ کا اسکور: <b>${score}</b><br>جمع کیے گئے سکے: <b>${coins}</b><br>بہترین اسکور: <b>${best}</b>`;$('play').textContent='دوبارہ کھیلیں ↻';}
+function start(){state='play';world=0;speed=0;score=0;coins=0;level=1;bike.y=floorY(bike.x)-14;bike.vy=0;bike.a=0;bike.va=0;bike.ground=true;airFrames=0;objects.forEach(o=>{o.got=false;o.used=false;o.hit=false});dust=[];$('score').textContent='0';$('coins').textContent='0';$('level').textContent='1';$('screen').classList.add('hidden');$('play').textContent='گیم شروع کریں ▶';last=performance.now()}
+function loop(t){let dt=Math.min((t-last)/1000||0,.033);last=t;update(dt);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+$('play').onclick=start;
+$('how').onclick=()=>{$('screen').querySelector('.sub').innerHTML='▶ آگے چلیں · ◀ بریک لگائیں<br>↶ اور ↷ ہوا میں بائیک کا توازن رکھیں<br>⚡ ٹربو رفتار بڑھاتا ہے<br>🪙 سکے اور ★ اسٹار جمع کریں<br>ریمپ سے جمپ کرکے اسٹنٹ پوائنٹس حاصل کریں۔'};
+$('resetBest').onclick=()=>{best=0;localStorage.removeItem('ahr_best');$('best').textContent=0;say('ریکارڈ ری سیٹ ہوگیا')};
+$('pause').onclick=()=>{if(state==='play'){state='pause';$('screen').classList.remove('hidden');$('screen').querySelector('.logo').textContent='گیم رکی ہوئی ہے';$('screen').querySelector('.sub').textContent='دوبارہ کھیل جاری رکھنے کے لیے بٹن دبائیں۔';$('play').textContent='جاری رکھیں ▶';$('play').onclick=()=>{state='play';$('screen').classList.add('hidden');$('play').onclick=start}}};
+$('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'🔊':'🔇';say(sound?'آواز آن':'آواز بند')};
+function bind(id,key){let b=$(id);let on=e=>{e.preventDefault();input[key]=true;b.classList.add('down')},off=e=>{e.preventDefault();input[key]=false;b.classList.remove('down')};b.addEventListener('pointerdown',on);['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,off))}
+bind('back','back');bind('go','go');bind('tiltL','tiltL');bind('tiltR','tiltR');bind('boost','boost');
+addEventListener('keydown',e=>{if(['ArrowRight','d','D'].includes(e.key))input.go=true;if(['ArrowLeft','a','A'].includes(e.key))input.back=true;if(e.key==='ArrowUp'||e.key==='w')input.tiltR=true;if(e.key==='ArrowDown'||e.key==='s')input.tiltL=true;if(e.key===' ')input.boost=true});
+addEventListener('keyup',e=>{if(['ArrowRight','d','D'].includes(e.key))input.go=false;if(['ArrowLeft','a','A'].includes(e.key))input.back=false;if(e.key==='ArrowUp'||e.key==='w')input.tiltR=false;if(e.key==='ArrowDown'||e.key==='s')input.tiltL=false;if(e.key===' ')input.boost=false});
+bike.y=floorY(bike.x)-14;
+})();
+</script>
+</body>
+</html>
